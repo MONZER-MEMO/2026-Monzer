@@ -123,7 +123,12 @@
       return false;
     }
     if (res.status === 503) {
-      setAlert('صفحة المالك محتاجة باسورد يتظبط على السيرفر الأول.');
+      const err = await res.json().catch(() => ({}));
+      setAlert(
+        err.error === 'storage_unconfigured'
+          ? 'التخزين مش متوصل على السيرفر، فالرسايل مش هتظهر لحد ما يتظبط.'
+          : 'صفحة المالك محتاجة باسورد يتظبط على السيرفر الأول.'
+      );
       return false;
     }
     if (!res.ok) {

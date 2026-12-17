@@ -23,6 +23,7 @@
 
   let musicReady = false;
   let sending = false;
+  let storageReady = true;
   let topic = 'other';
 
   function setTopic(key) {
@@ -45,7 +46,7 @@
   function updateMeta() {
     const len = text.value.trim().length;
     counter.textContent = `${text.value.length} / 1200`;
-    sendBtn.disabled = sending || len < 5;
+    sendBtn.disabled = sending || len < 5 || !storageReady;
   }
 
   function setAlert(msg) {
@@ -87,8 +88,8 @@
         throw new Error(
           data.error === 'too_many'
             ? 'استنى شوية قبل ما تبعت تاني.'
-            : data.error === 'storage_unavailable'
-              ? 'التخزين مش متوصل عندي دلوقتي.'
+            : data.error === 'storage_unavailable' || data.error === 'storage_unconfigured'
+              ? 'الاستقبال مقفول مؤقتًا — مش هينفع تبعت دلوقتي.'
               : 'الإرسال ماحصلش.'
         );
       }
@@ -168,6 +169,11 @@
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });
       const data = await res.json();
+      if (data && data.ready === false) {
+        storageReady = false;
+        updateMeta();
+        setAlert('الاستقبال مقفول مؤقتًا، مش هينفع تبعت رسالة دلوقتي.');
+      }
       const openAt = new Date(data.open_at).getTime();
       if (!paintCountdown(openAt - Date.now())) return;
       const t = setInterval(() => {
