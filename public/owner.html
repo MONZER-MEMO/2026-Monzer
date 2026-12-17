@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الصندوق — منذر</title>
+<meta name="theme-color" content="#f7f1e6">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<main>
+  <div class="wrap">
+
+    <!-- مقفول -->
+    <section class="screen is-active" id="screen-lock">
+      <div class="badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/></svg>
+      </div>
+
+      <div class="head-r">
+        <p class="kicker">لوحة منذر</p>
+        <h1 class="h-cairo" id="lock-title">الصندوق مقفول</h1>
+        <p class="sub" id="lock-sub">بيتفتح أول السنة، الساعة ١٢ بالليل بتوقيت القاهرة.</p>
+      </div>
+
+      <div class="count" id="count" aria-live="polite">
+        <div><b id="d">—</b><span>يوم</span></div>
+        <div><b id="h">—</b><span>ساعة</span></div>
+        <div><b id="m">—</b><span>دقيقة</span></div>
+        <div><b id="s">—</b><span>ثانية</span></div>
+      </div>
+
+      <div id="login-slot"></div>
+
+      <p class="note-line" id="lock-note">مفيش رسالة بتوصل الشاشة قبل الميعاد.</p>
+    </section>
+
+    <!-- مفتوح -->
+    <section class="screen" id="screen-notes">
+      <div class="head-open">
+        <h1 class="h-cairo">الرسايل</h1>
+        <span id="count-label">—</span>
+      </div>
+      <p class="opened" id="opened-at"></p>
+      <div class="cards" id="notes"></div>
+      <button class="ghost" id="export" type="button">نزّل نسخة .txt</button>
+    </section>
+
+  </div>
+</main>
+
+
+<script src="/owner.js"></script>
+</body>
+</html>
