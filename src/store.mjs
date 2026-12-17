@@ -11,10 +11,19 @@ const ON_VERCEL = Boolean(process.env.VERCEL);
 const ALLOW_FILE = process.env.ALLOW_FILE_STORE === '1' || !ON_VERCEL;
 
 // ---------- Supabase (الطريق الأساسي) ----------
-const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const SB_KEY =
-  process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
-const SB_TABLE = process.env.SUPABASE_TABLE || 'newyear_notes';
+function cleanEnv(v) {
+  // نسخة اللصق على الموبايل بتحط أحيانًا مسافات أو سطور أو علامات تنصيص حوالين القيمة.
+  return String(v || '')
+    .trim()
+    .replace(/^["'\u2018\u2019\u201c\u201d]+|["'\u2018\u2019\u201c\u201d]+$/g, '')
+    .trim();
+}
+
+const SB_URL = cleanEnv(process.env.SUPABASE_URL).replace(/\/+$/, '');
+const SB_KEY = cleanEnv(
+  process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY
+);
+const SB_TABLE = cleanEnv(process.env.SUPABASE_TABLE) || 'newyear_notes';
 
 function supabaseConfigured() {
   return Boolean(SB_URL && SB_KEY);
@@ -29,11 +38,23 @@ function sbHeaders() {
 }
 
 async function sb(query, init = {}) {
-  const res = await fetch(`${SB_URL}/rest/v1/${SB_TABLE}${query}`, {
-    ...init,
-    headers: { ...sbHeaders(), ...(init.headers || {}) },
-    cache: 'no-store',
-  });
+  // أخطاء الإعداد بنسميها بكود واضح عشان تبان في /api/status من غير ما نكشف أي سر.
+  try {
+    new URL(SB_URL);
+  } catch {
+    throw new Error('store_bad_url');
+  }
+  if (!/^[\x21-\x7e]+$/.test(SB_KEY)) throw new Error('store_bad_key');
+  let res;
+  try {
+    res = await fetch(`${SB_URL}/rest/v1/${SB_TABLE}${query}`, {
+      ...init,
+      headers: { ...sbHeaders(), ...(init.headers || {}) },
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error('store_network');
+  }
   if (!res.ok) throw new Error(`store_http_${res.status}`);
   return res;
 }

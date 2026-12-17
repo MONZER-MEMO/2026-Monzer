@@ -160,8 +160,9 @@ export async function handle(req, res) {
           ]);
         } catch (err) {
           ready = false;
-          const m = String(err?.message || '').match(/^store_http_\d{3}/);
-          storageError = m ? m[0] : 'check_failed';
+          const msg = String(err?.message || '');
+          const m = msg.match(/^store_[a-z0-9_]+$/);
+          storageError = m ? m[0] : msg === 'check_timeout' ? 'timeout' : 'check_failed';
         }
       }
       return json(res, 200, {
