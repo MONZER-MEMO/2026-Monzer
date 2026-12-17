@@ -1,0 +1,12 @@
+{
+  "name": "newyear-letters",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "صفحة رسايل آخر السنة — استقبال رسايل، وفتحها للمالك أول السنة",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

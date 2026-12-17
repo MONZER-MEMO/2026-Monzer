@@ -1,0 +1,8 @@
+node_modules
+.vercel
+.env
+.env.local
+data/
+public/music/*
+!public/music/.gitkeep
+.DS_Store
