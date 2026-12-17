@@ -150,11 +150,27 @@ export async function handle(req, res) {
 
   try {
     if (req.method === 'GET' && p === '/api/status') {
+      let ready = store.kind !== 'unconfigured';
+      let storageError = null;
+      if (ready && typeof store.check === 'function') {
+        try {
+          await Promise.race([
+            store.check(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('check_timeout')), 1500)),
+          ]);
+        } catch (err) {
+          ready = false;
+          const m = String(err?.message || '').match(/^store_http_\d{3}/);
+          storageError = m ? m[0] : 'check_failed';
+        }
+      }
       return json(res, 200, {
         open_at: OPEN_AT.toISOString(),
         open: isOpen(),
         server_time: new Date().toISOString(),
         storage: store.kind,
+        ready,
+        ...(storageError ? { storage_error: storageError } : {}),
       });
     }
 
@@ -165,6 +181,9 @@ export async function handle(req, res) {
       if (body && typeof body.trap === 'string' && body.trap.trim() !== '') {
         return json(res, 201, { ok: true, id: crypto.randomUUID(), received_at: new Date().toISOString() });
       }
+
+      // مفيش تخزين دائم متوصل: بنرفض من الأول بدل ما نوعد بحاجة مش هتتحفظ.
+      if (store.kind === 'unconfigured') return json(res, 503, { error: 'storage_unconfigured' });
 
       const text = cleanStr(body?.text, MAX_TEXT);
       const name = cleanStr(body?.name, MAX_NAME);
@@ -185,7 +204,6 @@ export async function handle(req, res) {
         name,
         text,
         received_at: new Date().toISOString(),
-        from: ip,
       };
 
       try {
@@ -220,6 +238,7 @@ export async function handle(req, res) {
       if (!PASS_HASH) return json(res, 503, { error: 'owner_not_configured' });
       if (!sessionValid(req)) return json(res, 401, { error: 'unauthorized' });
       if (!isOpen()) return json(res, 423, { error: 'locked', open_at: OPEN_AT.toISOString() });
+      if (store.kind === 'unconfigured') return json(res, 503, { error: 'storage_unconfigured' });
       const notes = await store.list();
       return json(res, 200, { count: notes.length, open_at: OPEN_AT.toISOString(), notes });
     }
@@ -228,6 +247,7 @@ export async function handle(req, res) {
       if (!PASS_HASH) return json(res, 503, { error: 'owner_not_configured' });
       if (!sessionValid(req)) return json(res, 401, { error: 'unauthorized' });
       if (!isOpen()) return json(res, 423, { error: 'locked', open_at: OPEN_AT.toISOString() });
+      if (store.kind === 'unconfigured') return json(res, 503, { error: 'storage_unconfigured' });
       const notes = await store.list();
       const body = notes
         .map((n, i) => {

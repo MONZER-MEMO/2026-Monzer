@@ -1,19 +1,98 @@
-// تخزين الرسايل — بيتشتغل محليًا على ملف، وعلى Vercel على Upstash Redis (REST).
-// لو مفيش أي تخزين متوصل، السيرفر بيرفض يستقبل رسايل بدل ما يضيّعها.
+// تخزين الرسايل.
+// - على الاستضافة: Supabase (REST + secret key من السيرفر بس)، أو Upstash Redis لو متوصل.
+// - محليًا: ملف data/notes.jsonl.
+// - على استضافة من غير أي تخزين دائم: مقفول خالص (fail-closed) بدل ما نكتب على قرص مؤقت
+//   ونوعد حد إن رسالته وصلت وهي بتضيع.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 const NOTES_KEY = process.env.NOTES_KEY || 'newyear:notes';
+const ON_VERCEL = Boolean(process.env.VERCEL);
+const ALLOW_FILE = process.env.ALLOW_FILE_STORE === '1' || !ON_VERCEL;
 
-function upstashConfigured() {
-  return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+// ---------- Supabase (الطريق الأساسي) ----------
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SB_KEY =
+  process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
+const SB_TABLE = process.env.SUPABASE_TABLE || 'newyear_notes';
+
+function supabaseConfigured() {
+  return Boolean(SB_URL && SB_KEY);
+}
+
+function sbHeaders() {
+  const h = { apikey: SB_KEY, 'Content-Type': 'application/json' };
+  // المفاتيح القديمة (service_role) JWT وبتتبعت كمان في Authorization.
+  // المفاتيح الجديدة (sb_secret_...) بتتبعت على apikey بس — مش JWT.
+  if (SB_KEY.startsWith('eyJ')) h.Authorization = `Bearer ${SB_KEY}`;
+  return h;
+}
+
+async function sb(query, init = {}) {
+  const res = await fetch(`${SB_URL}/rest/v1/${SB_TABLE}${query}`, {
+    ...init,
+    headers: { ...sbHeaders(), ...(init.headers || {}) },
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`store_http_${res.status}`);
+  return res;
+}
+
+function supabaseStore() {
+  return {
+    kind: 'supabase',
+    async append(note) {
+      await sb('', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          id: note.id,
+          topic: note.topic,
+          topic_custom: note.topic_custom || null,
+          name: note.name || null,
+          text: note.text,
+          received_at: note.received_at,
+        }),
+      });
+    },
+    async list() {
+      const res = await sb('?select=id,topic,topic_custom,name,text,received_at&order=received_at.asc');
+      const rows = await res.json();
+      return (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.id,
+        topic: r.topic,
+        topic_custom: r.topic_custom || '',
+        name: r.name || '',
+        text: r.text,
+        received_at: r.received_at,
+      }));
+    },
+    async count() {
+      return (await this.list()).length;
+    },
+    async check() {
+      await sb('?select=id&limit=1');
+      return true;
+    },
+  };
+}
+
+// ---------- Upstash Redis (بديل) ----------
+// Vercel Marketplace (Upstash for Redis) بيدي KV_REST_API_URL/TOKEN،
+// وUpstash مباشرة بيدي UPSTASH_REDIS_REST_URL/TOKEN — بنقبل الاتنين.
+function redisCreds() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  return url && token ? { url, token } : null;
 }
 
 async function upstash(cmd) {
-  const res = await fetch(process.env.UPSTASH_REDIS_REST_URL, {
+  const creds = redisCreds();
+  if (!creds) throw new Error('storage_unconfigured');
+  const res = await fetch(creds.url, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`,
+      Authorization: `Bearer ${creds.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(cmd),
@@ -25,23 +104,49 @@ async function upstash(cmd) {
   return body.result;
 }
 
+function redisStore() {
+  return {
+    kind: 'upstash',
+    async append(note) {
+      await upstash(['LPUSH', NOTES_KEY, JSON.stringify(note)]);
+    },
+    async list() {
+      const raw = (await upstash(['LRANGE', NOTES_KEY, '0', '-1'])) || [];
+      const out = [];
+      for (const line of raw) {
+        try { out.push(JSON.parse(line)); } catch { /* سطر تالف يتخطى */ }
+      }
+      return out.reverse(); // الأقدم الأول
+    },
+    async count() {
+      return Number((await upstash(['LLEN', NOTES_KEY])) || 0);
+    },
+    async check() {
+      await upstash(['LLEN', NOTES_KEY]);
+      return true;
+    },
+  };
+}
+
 export function createStore({ dataDir }) {
-  if (upstashConfigured()) {
+  if (supabaseConfigured()) return supabaseStore();
+  if (redisCreds()) return redisStore();
+
+  if (!ALLOW_FILE) {
+    // على الاستضافة من غير تخزين دائم: مش بنستقبل رسايل ومش بنقول إنها وصلت.
     return {
-      kind: 'upstash',
-      async append(note) {
-        await upstash(['LPUSH', NOTES_KEY, JSON.stringify(note)]);
+      kind: 'unconfigured',
+      async append() {
+        throw new Error('storage_unconfigured');
       },
       async list() {
-        const raw = (await upstash(['LRANGE', NOTES_KEY, '0', '-1'])) || [];
-        const out = [];
-        for (const line of raw) {
-          try { out.push(JSON.parse(line)); } catch { /* سطر تالف يتخطى */ }
-        }
-        return out.reverse(); // الأقدم الأول
+        return [];
       },
       async count() {
-        return Number((await upstash(['LLEN', NOTES_KEY])) || 0);
+        return 0;
+      },
+      async check() {
+        return false;
       },
     };
   }
@@ -76,6 +181,9 @@ export function createStore({ dataDir }) {
     },
     async count() {
       return (await this.list()).length;
+    },
+    async check() {
+      return true;
     },
   };
 }
