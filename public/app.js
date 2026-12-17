@@ -1,5 +1,7 @@
 /* صفحة الرسايل — الزائر */
 (() => {
+  const intro = document.getElementById('screen-intro');
+  const openBox = document.getElementById('open-box');
   const write = document.getElementById('screen-write');
   const done = document.getElementById('screen-done');
   const form = document.getElementById('note-form');
@@ -14,14 +16,16 @@
   const customInput = document.getElementById('topic-custom');
 
   const musicBtn = document.getElementById('music');
-  const musicLabel = document.getElementById('music-label');
-  const musicNote = document.getElementById('music-note');
   const audio = new Audio('/music/track.mp3');
-  audio.loop = true;
-  audio.volume = 0.35;
   audio.preload = 'metadata';
+  audio.volume = 0.6;
 
+  const START_AT = 20;
   let musicReady = false;
+  let musicFailed = false;
+  let started = false;
+  let pendingStart = false;
+
   let sending = false;
   let storageReady = true;
   let topic = 'other';
@@ -38,10 +42,26 @@
   topicBtns.forEach((b) => b.addEventListener('click', () => setTopic(b.dataset.topic)));
 
   function show(which) {
+    intro.classList.toggle('is-active', which === 'intro');
     write.classList.toggle('is-active', which === 'write');
     done.classList.toggle('is-active', which === 'done');
     window.scrollTo(0, 0);
   }
+
+  // فتح الصندوق: نفس اللمسة بتشغّل الموسيقى من 0:20 وبتفتح الغطا
+  openBox.addEventListener('click', () => {
+    if (openBox.dataset.busy === '1') return;
+    openBox.dataset.busy = '1';
+    startAudio();
+    intro.classList.add('is-opening');
+    const finish = () => {
+      intro.classList.remove('is-opening');
+      openBox.dataset.busy = '';
+      show('write');
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+    else setTimeout(finish, 900);
+  });
 
   function updateMeta() {
     const len = text.value.trim().length;
@@ -113,32 +133,72 @@
   });
 
   // ---------- الموسيقى ----------
-  audio.addEventListener('loadedmetadata', () => {
-    musicReady = true;
-    musicBtn.setAttribute('aria-pressed', 'false');
-    musicLabel.textContent = 'موسيقى';
-  });
-  audio.addEventListener('error', () => { musicReady = false; });
+  function setPlaying(v) {
+    musicBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    musicBtn.setAttribute('aria-label', v ? 'إيقاف الموسيقى' : 'تشغيل الموسيقى');
+  }
 
-  musicBtn.addEventListener('click', async () => {
-    if (!musicReady) {
-      musicNote.classList.add('is-on');
-      return;
+  // أي مشكلة في الملف: الزرار بيختفي في هدوء، والصفحة بتكمل عادي
+  function hideMusic() {
+    musicFailed = true;
+    musicReady = false;
+    setPlaying(false);
+    musicBtn.hidden = true;
+  }
+
+  function playAudio() {
+    try {
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch {
+      hideMusic();
     }
-    if (audio.paused) {
-      try {
-        await audio.play();
-        musicBtn.setAttribute('aria-pressed', 'true');
-        musicLabel.textContent = 'اقفل الموسيقى';
-        musicNote.classList.remove('is-on');
-      } catch {
-        musicNote.textContent = 'المتصفح رفض يشغّل الصوت. دوس تاني.';
-        musicNote.classList.add('is-on');
+  }
+
+  function startAudio() {
+    if (musicFailed) return;
+    try {
+      if (audio.readyState >= 1) {
+        if (!started || audio.ended) audio.currentTime = START_AT;
+        started = true;
+      } else {
+        pendingStart = true;
       }
-    } else {
-      audio.pause();
-      musicBtn.setAttribute('aria-pressed', 'false');
-      musicLabel.textContent = 'موسيقى';
+      playAudio();
+    } catch {
+      hideMusic();
+    }
+  }
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (musicFailed) return;
+    musicReady = true;
+    musicBtn.hidden = false;
+    if (pendingStart) {
+      pendingStart = false;
+      try {
+        audio.currentTime = START_AT;
+        started = true;
+      } catch {}
+    }
+  });
+  audio.addEventListener('error', hideMusic);
+  audio.addEventListener('play', () => setPlaying(true));
+  audio.addEventListener('playing', () => setPlaying(true));
+  audio.addEventListener('pause', () => setPlaying(false));
+  audio.addEventListener('ended', () => setPlaying(false));
+
+  musicBtn.addEventListener('click', () => {
+    if (musicFailed || !musicReady) return;
+    try {
+      if (audio.paused) {
+        if (audio.ended) audio.currentTime = START_AT;
+        playAudio();
+      } else {
+        audio.pause();
+      }
+    } catch {
+      hideMusic();
     }
   });
 
@@ -186,4 +246,5 @@
 
   setTopic('');
   updateMeta();
+  show('intro');
 })();
