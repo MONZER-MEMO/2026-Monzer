@@ -165,7 +165,7 @@ newyear-letters/
   public/app.css|app.js   التصميم والسلوك
   public/owner.js         العدّاد والدخول وقائمة الرسايل
   public/fonts/           الخطوط + تراخيصها
-  public/music/           مكان الأغنية: حط track.mp3 هنا
+  public/music/           الأغنية: track.mp3
   scripts/hash-pass.mjs   توليد بصمة الباسورد
   vercel.json             إعداد النشر
 ```
@@ -175,5 +175,5 @@ newyear-letters/
 - تشغيل `supabase/schema.sql` في مشروعك.
 - التأكد إن `SUPABASE_URL` و`SUPABASE_SECRET_KEY` واصلين للمشروع على Vercel (لو ربطت من Vercel Marketplace بيتبعتوا لوحدهم) وبعدها Redeploy.
 - `OWNER_PASS_HASH` و`SESSION_SECRET` في متغيرات Vercel.
-- الأغنية (`public/music/track.mp3`).
+- الأغنية: `public/music/track.mp3` (160kbps، 4:29، ~5.1MB). بتشتغل من الثانية 20 لما حد يفتح الصندوق.
 - تأكيد ميعاد الفتح: 1 يناير 2027، 12 بالليل بتوقيت القاهرة (افتراضي، مش مثبت منك).
